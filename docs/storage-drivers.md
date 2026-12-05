@@ -5,15 +5,34 @@ of the box.
 
 ## Choosing a driver
 
-Set `Config\Maintenance::$driver` to `'cache'` or `'file'`. (The legacy
+Set `Config\Maintenance::$driver` to `'cache'`, `'file'` or `'database'`. (The legacy
 `$useCache` boolean still works but is deprecated.)
 
-|                 | `file` | `cache` |
-| --- | --- | --- |
-| Persists across cache flush | ✅ | ❌ (depends on backend TTL/eviction) |
-| Distributed across nodes | ❌ (filesystem-local) | ✅ if the cache backend is shared (Redis, Memcached) |
-| Atomic writes | ✅ (`flock(LOCK_EX)`) | ✅ (cache primitive) |
-| Recommended for | local dev, single-server deployments | production, multi-node, autoscaled |
+|                 | `file` | `cache` | `database` |
+| --- | --- | --- | --- |
+| Persists across cache flush | ✅ | ❌ (depends on backend TTL/eviction) | ✅ |
+| Distributed across nodes | ❌ (filesystem-local) | ✅ if the cache backend is shared (Redis, Memcached) | ✅ (any node on the same DB) |
+| Atomic writes | ✅ (`flock(LOCK_EX)`) | ✅ (cache primitive) | ✅ (single-row `REPLACE`) |
+| Recommended for | local dev, single-server deployments | production, multi-node, autoscaled | multi-node without a shared cache |
+
+### Database driver
+
+```php
+// app/Config/Maintenance.php
+public ?string $driver  = 'database';
+public ?string $dbGroup = null;              // default connection
+public string  $dbTable = 'maintenance_mode';
+```
+
+Create the table once:
+
+```bash
+php spark migrate -n "Daycry\Maintenance"
+```
+
+The table holds a single row with the JSON-encoded window. If the table is
+missing or the database is down, the driver fails open (the site stays
+reachable) and logs an error.
 
 ## Architecture
 

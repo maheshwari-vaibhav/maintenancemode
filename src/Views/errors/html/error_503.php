@@ -248,13 +248,13 @@
 				🔧
 			</div>
 			<h1><?= lang('Maintenance.serverDowTitle'); ?></h1>
-			<p>Temporary Service Interruption</p>
+			<p><?= lang('Maintenance.subtitle') ?></p>
 		</div>
 
 		<div class="maintenance-content">
 			<div class="status-indicator">
 				<div class="pulse"></div>
-				Maintenance in Progress
+				<?= lang('Maintenance.inProgress') ?>
 			</div>
 
 			<div class="maintenance-message">
@@ -267,27 +267,48 @@
 				</div>
 			<?php endif ?>
 
+			<?php
+            // $showEstimatedTime: show when the window is expected to end.
+            $mmEstimatedEnd = null;
+            try {
+                $mmService = function_exists('maintenance') ? maintenance() : null;
+                if ($mmService !== null && $mmService->getConfig()->showEstimatedTime) {
+                    $mmData = (isset($data) && $data instanceof \Daycry\Maintenance\DTO\MaintenanceData) ? $data : $mmService->getData();
+                    if ($mmData !== null && $mmData->estimated_end !== null && $mmData->estimated_end > time()) {
+                        $mmEstimatedEnd = $mmData->estimated_end;
+                    }
+                }
+            } catch (\Throwable) {
+                $mmEstimatedEnd = null;
+            }
+            ?>
+			<?php if ($mmEstimatedEnd !== null) : ?>
+				<div class="custom-message estimated-end">
+					<?= esc(lang('Maintenance.estimatedBack', [date('Y-m-d H:i T', $mmEstimatedEnd)])) ?>
+				</div>
+			<?php endif ?>
+
 			<div class="maintenance-features">
 				<div class="feature">
 					<span class="feature-icon">⚡</span>
-					<div class="feature-text">Performance Upgrades</div>
+					<div class="feature-text"><?= lang('Maintenance.featurePerf') ?></div>
 				</div>
 				<div class="feature">
 					<span class="feature-icon">🔒</span>
-					<div class="feature-text">Security Updates</div>
+					<div class="feature-text"><?= lang('Maintenance.featureSecurity') ?></div>
 				</div>
 				<div class="feature">
 					<span class="feature-icon">🚀</span>
-					<div class="feature-text">New Features</div>
+					<div class="feature-text"><?= lang('Maintenance.featureNew') ?></div>
 				</div>
 			</div>
 
 			<div class="maintenance-footer">
 				<button class="refresh-btn" onclick="window.location.reload()">
-					🔄 Check Again
+					🔄 <?= lang('Maintenance.checkAgain') ?>
 				</button>
 				<p style="margin-top: 1rem;">
-					We appreciate your patience while we improve our service.
+					<?= lang('Maintenance.thanks') ?>
 				</p>
 			</div>
 		</div>

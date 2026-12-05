@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+### Added
+- **`database` storage driver** (`$driver = 'database'`, `$dbGroup`,
+  `$dbTable`) with a migration: `php spark migrate -n "Daycry\Maintenance"`.
+- **Brute-force protection for `?maintenance_secret=`** —
+  `$secretMaxAttempts` / `$secretAttemptWindow` (off by default). Emits
+  `maintenance.secret_throttled`.
+- **Cloudflare trusted-proxy preset** — `$trustedProxyPresets = ['cloudflare']`
+  makes the IP allow-list use `CF-Connecting-IP` when the peer is a
+  Cloudflare edge.
+- **i18n** — messages of the form `lang:File.key` are translated at render
+  time; every string on the bundled 503 page now comes from the language file.
+- **`$showEstimatedTime`** is now implemented on the bundled 503 page (the
+  option existed but did nothing).
+- **`$retryAfterFromEstimatedEnd`** — derive `Retry-After` from the window's
+  estimated end.
+- `MaintenanceService::resolveMessage()`; `getRetryAfterSeconds()` accepts the
+  window data; the service constructor accepts an optional cache.
+
 ### Fixed
 - **Custom 503 templates were never used for real requests.** `--render`,
   `$templateByEnv` and `$customTemplate` only affected `mm:preview`; the

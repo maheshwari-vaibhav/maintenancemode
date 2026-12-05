@@ -8,7 +8,7 @@ use Daycry\Maintenance\Config\Maintenance as MaintenanceConfig;
  * Resolves the right storage driver from the supplied {@see MaintenanceConfig}.
  *
  * Selection order:
- *   1. $config->driver — explicit string ('cache' | 'file'). Wins if set.
+ *   1. $config->driver — explicit string ('cache' | 'file' | 'database'). Wins if set.
  *   2. $config->useCache (legacy) — true → cache, false → file.
  *
  * The factory never caches the driver — callers should hold their own
@@ -21,20 +21,23 @@ final class StorageFactory
         $driver = self::resolveDriver($config);
 
         return match ($driver) {
-            'cache' => new CacheStorage($config),
-            'file'  => new FileStorage($config),
-            default => new FileStorage($config),
+            'cache'    => new CacheStorage($config),
+            'database' => new DatabaseStorage($config),
+            'file'     => new FileStorage($config),
+            default    => new FileStorage($config),
         };
     }
 
     /**
      * Name of the driver that {@see make()} would build for $config
-     * ('cache' or 'file'). Use this instead of reading $config->useCache
+     * ('cache', 'database' or 'file'). Use this instead of reading $config->useCache
      * directly — that flag is ignored whenever $config->driver is set.
      */
     public static function driverName(MaintenanceConfig $config): string
     {
-        return self::resolveDriver($config) === 'cache' ? 'cache' : 'file';
+        $driver = self::resolveDriver($config);
+
+        return in_array($driver, ['cache', 'database'], true) ? $driver : 'file';
     }
 
     private static function resolveDriver(MaintenanceConfig $config): string
