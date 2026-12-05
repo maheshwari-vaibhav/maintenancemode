@@ -5,7 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+### Fixed
+- **Custom 503 templates were never used for real requests.** `--render`,
+  `$templateByEnv` and `$customTemplate` only affected `mm:preview`; the
+  controller now renders the resolved view and returns a 503 response with
+  `Retry-After`. With no template configured the bundled exception page is
+  used exactly as before.
+- **Redirect loop with same-site `--redirect`.** The redirect target path is
+  now excluded from maintenance (Laravel behaviour).
+- **Torn reads of the maintenance file.** `FileStorage` truncated and rewrote
+  the file in place, so a concurrent request could read it empty and fail
+  open. Writes now go to a temp file that is atomically renamed.
+- `CacheStorage` ignored `Config\Maintenance::$cacheHandler`.
+- `mm:down`: estimated end now counts from `--start` (or uses `--end`) instead
+  of from "now"; rejects negative `--duration`; replaces a stale expired
+  window instead of refusing; no longer calls `mkdir()` on a possibly-null
+  settings path (and for the cache driver).
+- `mm:status`: reported the storage method from the deprecated `$useCache`
+  even when `$driver` was set; the tip suggested a non-existent `--allow`
+  flag (it is `--ip`); scheduled timestamps are now formatted and pending /
+  ended windows are shown as such.
+- `mm:migrate`: used `new Maintenance()` instead of `config('Maintenance')`
+  (ignoring the published app config); `--force` could never work because
+  `migrateToCache()` refused whenever `$useCache` was false. Added
+  `StorageFactory::driverName()` and `migrateToCache(bool $force = false)`.
+- `mm:preview` crashed when `mm:publish` had not been run (fell back to an
+  app view that did not exist); it now falls back to the bundled view.
 
 ### Added — Sprint 3 (feature parity with Laravel `artisan down`)
 - **Scheduled maintenance windows** via `mm:down --start "..." --end "..."`.
@@ -99,6 +124,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.x] — previous releases
 
 See git history. This package was previously published with brief release notes
-in `README.md`; the Unreleased section above is the first formal changelog.
-
-[Unreleased]: https://github.com/daycry/maintenancemode/compare/v2.1.0...HEAD
+in `README.md`; the sections above are the first formal changelog.

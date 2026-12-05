@@ -111,32 +111,38 @@ final class FileStorage implements StorageInterface
         return $this->dir() . (setting('Maintenance.fileName') ?? $this->config->fileName);
     }
 
+    /**
+     * Atomically replace $path with $contents.
+     *
+     * The payload is written to a temporary file in the same directory and
+     * then rename()d over the target. Readers therefore always see either the
+     * previous complete file or the new complete file — never the truncated,
+     * half-written state the old truncate-then-write approach exposed (which
+     * made getData() return null and the filter fail open mid-write).
+     */
     private function writeExclusive(string $path, string $contents): bool
     {
-        $fp = @fopen($path, 'c+b');
-        if ($fp === false) {
+        $tmp = @tempnam(dirname($path), basename($path) . '.tmp');
+        if ($tmp === false) {
             return false;
         }
 
-        try {
-            if (! flock($fp, LOCK_EX)) {
-                return false;
-            }
+        $written = @file_put_contents($tmp, $contents, LOCK_EX);
+        if ($written === false || $written !== strlen($contents)) {
+            @unlink($tmp);
 
-            ftruncate($fp, 0);
-            rewind($fp);
-
-            if (fwrite($fp, $contents) === false) {
-                return false;
-            }
-
-            fflush($fp);
-            flock($fp, LOCK_UN);
-
-            return true;
-        } finally {
-            fclose($fp);
+            return false;
         }
+
+        @chmod($tmp, 0644);
+
+        if (! @rename($tmp, $path)) {
+            @unlink($tmp);
+
+            return false;
+        }
+
+        return true;
     }
 
     private function log(string $level, string $message): void

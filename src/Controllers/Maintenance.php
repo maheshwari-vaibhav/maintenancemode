@@ -66,15 +66,40 @@ class Maintenance extends Controller
             return self::buildJsonResponse($service, $data);
         }
 
-        // HTML 503: set the Retry-After header and let the framework render the
-        // exception template. resolveTemplate() decides which one.
+        $message = $data === null ? '' : $data->message;
+        $message = $message !== '' ? $message : $service->getDefaultMessage();
+
+        // Custom template (--render, $templateByEnv or $customTemplate):
+        // render it ourselves and short-circuit with a 503 response.
+        $template = $service->resolveTemplate($data);
+        if ($template !== '') {
+            return self::buildHtmlResponse($service, $template, $message, $data);
+        }
+
+        // Default: set the Retry-After header and let the framework render the
+        // bundled errors/html/error_503 exception template.
         Services::response()->setHeader('Retry-After', (string) $service->getRetryAfterSeconds());
 
-        $message = $data === null ? '' : $data->message;
+        throw ServiceUnavailableException::forServerDown($message);
+    }
 
-        throw ServiceUnavailableException::forServerDown(
-            $message !== '' ? $message : $service->getDefaultMessage(),
-        );
+    private static function buildHtmlResponse(
+        MaintenanceService $service,
+        string $template,
+        string $message,
+        ?MaintenanceData $data,
+    ): ResponseInterface {
+        $html = view($template, [
+            'code'    => 503,
+            'message' => $message,
+            'data'    => $data,
+            'config'  => $service->getConfig(),
+        ]);
+
+        return Services::response()
+            ->setStatusCode(503)
+            ->setHeader('Retry-After', (string) $service->getRetryAfterSeconds())
+            ->setBody($html);
     }
 
     /**

@@ -81,6 +81,12 @@ class MaintenanceService
             return CheckResult::bypassedRoute();
         }
 
+        // The --redirect target itself must stay reachable, otherwise a
+        // same-site redirect (e.g. --redirect=/status) loops forever.
+        if ($this->isRedirectTarget($request, $data)) {
+            return CheckResult::redirectTarget();
+        }
+
         $clientIp = $this->resolveClientIp($request);
 
         // 1. Config-level secret bypass (?maintenance_secret=...)
@@ -218,6 +224,44 @@ class MaintenanceService
         }
 
         return false;
+    }
+
+    /**
+     * True when the request points at the window's redirect target on this
+     * same host. Off-site targets (other host) can never loop, so they are
+     * ignored.
+     */
+    private function isRedirectTarget(IncomingRequest $request, MaintenanceData $data): bool
+    {
+        if ($data->redirect_url === '') {
+            return false;
+        }
+
+        $target = parse_url($data->redirect_url);
+        if ($target === false) {
+            return false;
+        }
+
+        if (isset($target['host'])) {
+            try {
+                $requestHost = strtolower($request->getUri()->getHost());
+            } catch (Throwable) {
+                return false;
+            }
+
+            if ($requestHost === '' || strtolower($target['host']) !== $requestHost) {
+                return false;
+            }
+        }
+
+        $path = $this->safePath($request);
+        if ($path === '') {
+            return false;
+        }
+
+        $targetPath = '/' . ltrim($target['path'] ?? '', '/');
+
+        return rtrim($path, '/') === rtrim($targetPath, '/');
     }
 
     /**
