@@ -27,6 +27,16 @@ final class StorageFactory
         };
     }
 
+    /**
+     * Name of the driver that {@see make()} would build for $config
+     * ('cache' or 'file'). Use this instead of reading $config->useCache
+     * directly — that flag is ignored whenever $config->driver is set.
+     */
+    public static function driverName(MaintenanceConfig $config): string
+    {
+        return self::resolveDriver($config) === 'cache' ? 'cache' : 'file';
+    }
+
     private static function resolveDriver(MaintenanceConfig $config): string
     {
         if (isset($config->driver) && is_string($config->driver) && $config->driver !== '') {
