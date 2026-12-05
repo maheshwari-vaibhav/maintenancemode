@@ -66,8 +66,7 @@ class Maintenance extends Controller
             return self::buildJsonResponse($service, $data);
         }
 
-        $message = $data === null ? '' : $data->message;
-        $message = $message !== '' ? $message : $service->getDefaultMessage();
+        $message = $service->resolveMessage($data);
 
         // Custom template (--render, $templateByEnv or $customTemplate):
         // render it ourselves and short-circuit with a 503 response.
@@ -78,7 +77,7 @@ class Maintenance extends Controller
 
         // Default: set the Retry-After header and let the framework render the
         // bundled errors/html/error_503 exception template.
-        Services::response()->setHeader('Retry-After', (string) $service->getRetryAfterSeconds());
+        Services::response()->setHeader('Retry-After', (string) $service->getRetryAfterSeconds($data));
 
         throw ServiceUnavailableException::forServerDown($message);
     }
@@ -98,7 +97,7 @@ class Maintenance extends Controller
 
         return Services::response()
             ->setStatusCode(503)
-            ->setHeader('Retry-After', (string) $service->getRetryAfterSeconds())
+            ->setHeader('Retry-After', (string) $service->getRetryAfterSeconds($data))
             ->setBody($html);
     }
 
@@ -138,16 +137,13 @@ class Maintenance extends Controller
         MaintenanceService $service,
         ?MaintenanceData $data,
     ): ResponseInterface {
-        $message = $data === null ? '' : $data->message;
-        if ($message === '') {
-            $message = $service->getDefaultMessage();
-        }
+        $retryAfter = $service->getRetryAfterSeconds($data);
 
         $body = [
             'status'      => 503,
             'error'       => 'Service Unavailable',
-            'message'     => $message,
-            'retry_after' => $service->getRetryAfterSeconds(),
+            'message'     => $service->resolveMessage($data),
+            'retry_after' => $retryAfter,
         ];
 
         if ($data !== null && $data->estimated_end !== null) {
@@ -156,7 +152,7 @@ class Maintenance extends Controller
 
         return Services::response()
             ->setStatusCode(503)
-            ->setHeader('Retry-After', (string) $service->getRetryAfterSeconds())
+            ->setHeader('Retry-After', (string) $retryAfter)
             ->setJSON($body);
     }
 }
