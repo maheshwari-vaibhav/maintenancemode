@@ -52,8 +52,11 @@ class Preview extends BaseCommand
         $service = new MaintenanceService($config);
         $tpl     = (string) ($this->option($params, 'template') ?? $service->resolveTemplate($stub));
         if ($tpl === '') {
-            // Fall back to the bundled template path if no override is set.
-            $tpl = 'errors/html/error_503';
+            // Fall back to the app's published 503 view, or to the one bundled
+            // with this package when mm:publish has not been run.
+            $tpl = is_file(APPPATH . 'Views/errors/html/error_503.php')
+                ? 'errors/html/error_503'
+                : 'Daycry\Maintenance\Views\errors\html\error_503';
         }
 
         $rendered = view($tpl, [
