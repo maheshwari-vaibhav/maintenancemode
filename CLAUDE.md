@@ -53,6 +53,7 @@ Persisted maintenance state is wrapped in the immutable `DTO\MaintenanceData` (s
 1. `isPending()` (scheduled-start in the future) → `CheckResult::pending()`, traffic flows.
 2. `isExpired()` (scheduled-end in the past) → storage is **wiped** via `$this->storage->remove()`, event `maintenance.scheduled.expired` fires, treated as inactive.
 3. `bypassRoutes` URI prefix match (with optional trailing `*`).
+3b. `--redirect` target on the same host → `CheckResult::redirectTarget()` (prevents a redirect loop).
 4. Config-level secret URL (`?maintenance_secret=` vs `$config->secretBypassKey`, timing-safe).
 5. Window-level secret URL (vs `$data->secret_key`, timing-safe).
 6. IP / CIDR allow-list.
