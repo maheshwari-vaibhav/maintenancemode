@@ -5,8 +5,6 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
 ### Fixed
 - **Custom 503 templates were never used for real requests.** `--render`,
   `$templateByEnv` and `$customTemplate` only affected `mm:preview`; the
@@ -126,6 +124,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.x] — previous releases
 
 See git history. This package was previously published with brief release notes
-in `README.md`; the Unreleased section above is the first formal changelog.
-
-[Unreleased]: https://github.com/daycry/maintenancemode/compare/v2.1.0...HEAD
+in `README.md`; the sections above are the first formal changelog.
