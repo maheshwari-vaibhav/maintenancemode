@@ -25,7 +25,7 @@ class Maintenance extends BaseConfig
     // --------------------------------------------------------------------
 
     /**
-     * Storage driver. One of: 'cache', 'file'. When set, takes precedence over
+     * Storage driver. One of: 'cache', 'file', 'database'. When set, takes precedence over
      * $useCache. Leave null to fall back to the legacy $useCache flag.
      */
     public ?string $driver = null;
@@ -145,4 +145,62 @@ class Maintenance extends BaseConfig
      * @var array<string, string>
      */
     public array $templateByEnv = [];
+
+    // --------------------------------------------------------------------
+    // Database storage driver ($driver = 'database')
+    // --------------------------------------------------------------------
+
+    /**
+     * Database connection group for the 'database' driver (null = default).
+     */
+    public ?string $dbGroup = null;
+
+    /**
+     * Table used by the 'database' driver. Create it with
+     * `php spark migrate -n "Daycry\Maintenance"`.
+     */
+    public string $dbTable = 'maintenance_mode';
+
+    // --------------------------------------------------------------------
+    // Brute-force protection for ?maintenance_secret=
+    // --------------------------------------------------------------------
+
+    /**
+     * Maximum number of WRONG secret attempts per IP inside
+     * $secretAttemptWindow seconds. Once exceeded, every secret attempt from
+     * that IP is ignored (even a correct one) until the window passes.
+     * 0 disables the limit.
+     */
+    public int $secretMaxAttempts = 0;
+
+    /**
+     * Length of the rate-limit window in seconds.
+     */
+    public int $secretAttemptWindow = 300;
+
+    // --------------------------------------------------------------------
+    // Client IP behind a CDN / reverse proxy
+    // --------------------------------------------------------------------
+
+    /**
+     * Built-in trusted-proxy presets. When the connecting address
+     * (REMOTE_ADDR) belongs to one of these networks, the real client IP is
+     * read from the preset's header before the IP allow-list is checked.
+     *
+     * Supported: 'cloudflare' (CF-Connecting-IP).
+     *
+     * @var list<string>
+     */
+    public array $trustedProxyPresets = [];
+
+    // --------------------------------------------------------------------
+    // Response details
+    // --------------------------------------------------------------------
+
+    /**
+     * When true and the window has an estimated end in the future, the
+     * Retry-After header (HTML and JSON) is the number of seconds until that
+     * end instead of the fixed $retryAfterSeconds.
+     */
+    public bool $retryAfterFromEstimatedEnd = false;
 }
