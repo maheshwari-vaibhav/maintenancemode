@@ -71,10 +71,13 @@ class MaintenanceStorage
     /**
      * Read maintenance data from FILE storage and write it to CACHE storage.
      * Returns false if the file does not exist or is corrupt.
+     *
+     * Refuses when the configured driver is not 'cache' unless $force is true
+     * (that is what `mm:migrate --force` asks for).
      */
-    public function migrateToCache(): bool
+    public function migrateToCache(bool $force = false): bool
     {
-        if (! $this->config->useCache) {
+        if (! $force && StorageFactory::driverName($this->config) !== 'cache') {
             return false;
         }
 
