@@ -3,6 +3,7 @@
 namespace Daycry\Maintenance\Storage;
 
 use CodeIgniter\Cache\CacheInterface;
+use Config\Cache as CacheConfig;
 use Config\Services;
 use Daycry\Maintenance\Config\Maintenance as MaintenanceConfig;
 use Daycry\Maintenance\DTO\MaintenanceData;
@@ -18,7 +19,29 @@ final class CacheStorage implements StorageInterface
 
     public function __construct(private readonly MaintenanceConfig $config, ?CacheInterface $cache = null)
     {
-        $this->cache = $cache ?? Services::cache();
+        $this->cache = $cache ?? self::resolveCache($config);
+    }
+
+    /**
+     * Use the shared cache service, unless Config\Maintenance::$cacheHandler
+     * names a specific handler (e.g. 'redis' while the app default is 'file').
+     */
+    private static function resolveCache(MaintenanceConfig $config): CacheInterface
+    {
+        $handler = $config->cacheHandler;
+        if ($handler === null || $handler === '') {
+            return Services::cache();
+        }
+
+        /** @var CacheConfig $cacheConfig */
+        $cacheConfig = clone config(CacheConfig::class);
+        if ($cacheConfig->handler === $handler) {
+            return Services::cache();
+        }
+
+        $cacheConfig->handler = $handler;
+
+        return Services::cache($cacheConfig, false);
     }
 
     public function isActive(): bool
