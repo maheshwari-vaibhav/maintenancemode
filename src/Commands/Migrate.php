@@ -6,6 +6,7 @@ use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use Daycry\Maintenance\Config\Maintenance;
 use Daycry\Maintenance\Libraries\MaintenanceStorage;
+use Daycry\Maintenance\Storage\StorageFactory;
 use Daycry\Maintenance\Traits\ParsesCliOptions;
 
 class Migrate extends BaseCommand
@@ -27,11 +28,12 @@ class Migrate extends BaseCommand
         helper('setting');
 
         // Load configuration and storage
-        $maintenanceConfig = new Maintenance();
+        /** @var Maintenance $maintenanceConfig */
+        $maintenanceConfig = config('Maintenance');
         $storage           = new MaintenanceStorage($maintenanceConfig);
 
-        $force = $this->option($params, 'force', false);
-        $clear = $this->option($params, 'clear', false);
+        $force = $this->flag($params, 'force');
+        $clear = $this->flag($params, 'clear');
 
         CLI::newLine(1);
         CLI::write('🔄 Maintenance Mode Migration Tool', 'yellow');
@@ -58,7 +60,9 @@ class Migrate extends BaseCommand
         }
 
         // Check if cache is enabled
-        if (! $maintenanceConfig->useCache && ! $force) {
+        $usesCache = StorageFactory::driverName($maintenanceConfig) === 'cache';
+
+        if (! $usesCache && ! $force) {
             CLI::error('❌ Cache storage is disabled in configuration.');
             CLI::write('Use --force flag to proceed anyway or enable cache in configuration.', 'yellow');
             CLI::newLine(1);
@@ -67,7 +71,8 @@ class Migrate extends BaseCommand
         }
 
         // Check if there's file data to migrate
-        $filePath = setting('Maintenance.filePath') . setting('Maintenance.fileName');
+        $filePath = (setting('Maintenance.filePath') ?? $maintenanceConfig->filePath)
+            . (setting('Maintenance.fileName') ?? $maintenanceConfig->fileName);
 
         if (! file_exists($filePath)) {
             CLI::write('ℹ️  No file data found to migrate.', 'cyan');
@@ -79,13 +84,13 @@ class Migrate extends BaseCommand
         // Show current status
         CLI::write('Current status:', 'white');
         CLI::write('  📁 File storage: ' . (file_exists($filePath) ? 'EXISTS' : 'NOT FOUND'), 'cyan');
-        CLI::write('  💾 Cache storage: ' . ($maintenanceConfig->useCache ? 'ENABLED' : 'DISABLED'), 'cyan');
+        CLI::write('  💾 Cache storage: ' . ($usesCache ? 'ENABLED' : 'DISABLED (forced)'), 'cyan');
         CLI::newLine(1);
 
         // Perform migration
         CLI::write('Starting migration...', 'yellow');
 
-        if ($storage->migrateToCache()) {
+        if ($storage->migrateToCache((bool) $force)) {
             CLI::write('✅ Migration completed successfully!', 'green');
             CLI::write('  ✓ Data migrated from file to cache', 'green');
             CLI::write('  ✓ Old file removed', 'green');
@@ -95,5 +100,21 @@ class Migrate extends BaseCommand
         }
 
         CLI::newLine(1);
+    }
+
+    /**
+     * Boolean CLI flags. When invoked via command('mm:migrate --force') the
+     * flag arrives as ['force' => null] in $params, so the `??`-based
+     * option() helper would wrongly treat it as absent.
+     *
+     * @param array<array-key, mixed> $params
+     */
+    private function flag(array $params, string $key): bool
+    {
+        if (array_key_exists($key, $params)) {
+            return $params[$key] !== false && $params[$key] !== 'false';
+        }
+
+        return array_key_exists($key, CLI::getOptions());
     }
 }
