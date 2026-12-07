@@ -5,8 +5,11 @@ namespace Daycry\Maintenance\Commands;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use Config\Services;
+use Daycry\Maintenance\Config\Maintenance as MaintenanceConfig;
+use Daycry\Maintenance\DTO\MaintenanceData;
 use Daycry\Maintenance\Libraries\IpUtils;
 use Daycry\Maintenance\Libraries\MaintenanceStorage;
+use Daycry\Maintenance\Storage\StorageFactory;
 use Throwable;
 
 class Status extends BaseCommand
@@ -35,7 +38,7 @@ class Status extends BaseCommand
             CLI::newLine(1);
 
             // Show storage method info
-            $storageMethod = $maintenanceConfig->useCache ? 'Cache' : 'File System';
+            $storageMethod = $this->storageLabel($maintenanceConfig);
             CLI::write("Storage method: {$storageMethod}", 'cyan');
             CLI::newLine(1);
 
@@ -53,10 +56,19 @@ class Status extends BaseCommand
         }
 
         CLI::newLine(1);
-        CLI::error('🔧 Application is in MAINTENANCE MODE');
+        $window = MaintenanceData::fromObject($data);
+        $now    = time();
+
+        if ($window->isPending($now)) {
+            CLI::write('⏳ Maintenance is SCHEDULED — traffic flows until ' . date('Y-m-d H:i:s', (int) $window->scheduled_start), 'yellow');
+        } elseif ($window->isExpired($now)) {
+            CLI::write('⌛ Scheduled window has ENDED — it will be cleared on the next request (or run mm:up)', 'yellow');
+        } else {
+            CLI::error('🔧 Application is in MAINTENANCE MODE');
+        }
 
         // Show storage method info
-        $storageMethod = $maintenanceConfig->useCache ? 'Cache' : 'File System';
+        $storageMethod = $this->storageLabel($maintenanceConfig);
         CLI::write("Storage method: {$storageMethod}", 'cyan');
 
         // Check current bypass status
@@ -102,8 +114,22 @@ class Status extends BaseCommand
                     $tbody[] = ['Cookie Name', $value];
                     break;
 
+                case 'scheduled_start':
+                case 'scheduled_end':
+                    if ($value !== null) {
+                        $tbody[] = [ucfirst(str_replace('_', ' ', $key)), date('Y-m-d H:i:s', (int) $value)];
+                    }
+                    break;
+
+                case 'render_template':
+                case 'redirect_url':
+                    if ($value !== '' && $value !== null) {
+                        $tbody[] = [ucfirst(str_replace('_', ' ', $key)), (string) $value];
+                    }
+                    break;
+
                 default:
-                    $tbody[] = [ucfirst(str_replace('_', ' ', $key)), $value];
+                    $tbody[] = [ucfirst(str_replace('_', ' ', $key)), is_scalar($value) ? (string) $value : (string) json_encode($value)];
             }
         }
 
@@ -275,9 +301,18 @@ class Status extends BaseCommand
 
         CLI::newLine(1);
         CLI::write('💡 Tips:', 'yellow');
-        CLI::write('   • Add your IP: php spark mm:down --allow=' . $currentIP, 'cyan');
+        CLI::write('   • Add your IP: php spark mm:down --ip=' . $currentIP, 'cyan');
         CLI::write('   • Use secret: php spark mm:down --secret=your-key', 'cyan');
         CLI::write('   • Access URL: ' . (base_url() ?: 'https://yoursite.com') . '?maintenance_secret=your-key', 'cyan');
+    }
+
+    private function storageLabel(MaintenanceConfig $config): string
+    {
+        return match (StorageFactory::driverName($config)) {
+            'cache'    => 'Cache',
+            'database' => 'Database',
+            default    => 'File System',
+        };
     }
 
     /**

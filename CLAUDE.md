@@ -53,6 +53,7 @@ Persisted maintenance state is wrapped in the immutable `DTO\MaintenanceData` (s
 1. `isPending()` (scheduled-start in the future) → `CheckResult::pending()`, traffic flows.
 2. `isExpired()` (scheduled-end in the past) → storage is **wiped** via `$this->storage->remove()`, event `maintenance.scheduled.expired` fires, treated as inactive.
 3. `bypassRoutes` URI prefix match (with optional trailing `*`).
+3b. `--redirect` target on the same host → `CheckResult::redirectTarget()` (prevents a redirect loop).
 4. Config-level secret URL (`?maintenance_secret=` vs `$config->secretBypassKey`, timing-safe).
 5. Window-level secret URL (vs `$data->secret_key`, timing-safe).
 6. IP / CIDR allow-list.
@@ -106,4 +107,4 @@ User-facing documentation lives in `docs/` (not in `README.md` — the README is
 - New `Config\Maintenance` property → update `docs/configuration.md`.
 - New event → update `docs/filters-and-events.md`.
 - Behavioural change → entry under `## [Unreleased]` in `CHANGELOG.md`.
-- Roadmap items in `docs/roadmap.md` mark "still planned" features (multi-tenant isolation, trusted-proxy presets, DatabaseStorage driver, i18n, status dashboard, rate-limiting). Move them out of "still planned" when implementing.
+- Roadmap items in `docs/roadmap.md` mark "still planned" features (multi-tenant isolation, status dashboard, built-in notifications). Move them out of "still planned" when implementing.

@@ -5,6 +5,8 @@ namespace Daycry\Maintenance\Commands;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
 use CodeIgniter\Events\Events;
+use Daycry\Maintenance\DTO\MaintenanceData;
+use Daycry\Maintenance\Libraries\IpChecker;
 use Daycry\Maintenance\Libraries\MaintenanceStorage;
 use Daycry\Maintenance\Traits\ParsesCliOptions;
 
@@ -36,6 +38,15 @@ class Down extends BaseCommand
         // Load configuration and storage
         $maintenanceConfig = config('Maintenance');
         $storage           = new MaintenanceStorage($maintenanceConfig);
+
+        // A scheduled window whose end has passed is only cleaned up lazily on
+        // the next HTTP request. Don't let that stale window block a new one.
+        if ($storage->isActive()) {
+            $existing = $storage->getData();
+            if ($existing !== null && MaintenanceData::fromObject($existing)->isExpired(time())) {
+                $storage->remove();
+            }
+        }
 
         if ($storage->isActive()) {
             CLI::newLine(1);
@@ -69,33 +80,12 @@ class Down extends BaseCommand
             }
         }
 
-        // Validate and process IPs
-        $ips_array = array_filter(array_map('trim', explode(' ', $ips_str)));
+        // Validate and process IPs (literal IPv4/IPv6 or CIDR)
+        $ipChecker = new IpChecker();
         $validIps  = [];
 
-        foreach ($ips_array as $ip) {
-            // Check for CIDR notation
-            if (str_contains($ip, '/')) {
-                $parts = explode('/', $ip);
-                if (count($parts) !== 2 || ! is_numeric($parts[1])) {
-                    CLI::write("Warning: '{$ip}' is not a valid IP address and will be ignored.", 'yellow');
-
-                    continue;
-                }
-
-                $address = $parts[0];
-                $prefix  = (int) $parts[1];
-                $isV4    = (bool) filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4);
-                $isV6    = (bool) filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6);
-
-                if ($isV4 && $prefix >= 0 && $prefix <= 32) {
-                    $validIps[] = $ip;
-                } elseif ($isV6 && $prefix >= 0 && $prefix <= 128) {
-                    $validIps[] = $ip;
-                } else {
-                    CLI::write("Warning: '{$ip}' is not a valid IP address and will be ignored.", 'yellow');
-                }
-            } elseif (filter_var($ip, FILTER_VALIDATE_IP)) {
+        foreach (array_filter(array_map('trim', explode(' ', (string) $ips_str))) as $ip) {
+            if ($ipChecker->validateCidr($ip)) {
                 $validIps[] = $ip;
             } else {
                 CLI::write("Warning: '{$ip}' is not a valid IP address and will be ignored.", 'yellow');
@@ -117,6 +107,11 @@ class Down extends BaseCommand
             }
         }
         $duration = (int) $duration;
+        if ($duration < 0) {
+            CLI::error('--duration must be zero or a positive number of minutes.');
+
+            return;
+        }
 
         // Get secret bypass
         $secret       = $this->option($params, 'secret');
@@ -138,13 +133,6 @@ class Down extends BaseCommand
         }
         $cookieValue = bin2hex(random_bytes(32));
 
-        // Create directory if it doesn't exist
-        if (! is_dir(setting('Maintenance.filePath')) && ! mkdir(setting('Maintenance.filePath'), 0755, true)) {
-            CLI::error('Failed to create maintenance directory.');
-
-            return;
-        }
-
         // Get optional Sprint 3 fields (scheduled window, render override, redirect)
         $startRaw    = $this->option($params, 'start');
         $endRaw      = $this->option($params, 'end');
@@ -162,15 +150,20 @@ class Down extends BaseCommand
             return;
         }
 
+        // Estimated end: an explicit --end wins; otherwise count the duration
+        // from when the window actually starts (now, or --start if scheduled).
+        $now          = time();
+        $estimatedEnd = $scheduledEnd ?? (($scheduledStart ?? $now) + ($duration * 60));
+
         // Prepare maintenance data
         $maintenanceData = [
-            'time'             => time(),
+            'time'             => $now,
             'message'          => $message,
             'cookie_name'      => $cookieName,
             'cookie_value'     => $cookieValue,
             'allowed_ips'      => $validIps,
             'duration_minutes' => $duration,
-            'estimated_end'    => time() + ($duration * 60),
+            'estimated_end'    => $estimatedEnd,
             'secret_bypass'    => $enableSecret,
             'secret_key'       => $secretKey,
             'scheduled_start'  => $scheduledStart,

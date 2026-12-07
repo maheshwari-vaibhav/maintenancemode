@@ -6,6 +6,11 @@ match wins.
 
 ## Order of evaluation
 
+Before any of the methods below, two route-level checks run: paths listed in
+`Config\Maintenance::$bypassRoutes`, then the window's own `--redirect`
+target when it is on the same host (so `mm:down --redirect=/status` never
+redirects `/status` to itself in a loop).
+
 1. **Config secret** — `?maintenance_secret=<key>` matched against
    `Config\Maintenance::$secretBypassKey`. Only checked when
    `$allowSecretBypass = true` AND `$secretBypassKey !== ''`.

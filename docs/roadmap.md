@@ -21,18 +21,22 @@ work. All four are now landed in v3.
 - ✅ **Sprint 4** — Tooling & docs (PHPStan, modern CI matrix, Dependabot,
   `CHANGELOG`, `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY`, `docs/` tree).
 
+## Done after v3
+
+- ✅ Trusted-proxy presets (`$trustedProxyPresets = ['cloudflare']`).
+- ✅ First-party `DatabaseStorage` driver (`$driver = 'database'`).
+- ✅ i18n: `lang:` messages and a translatable bundled 503 page.
+- ✅ Rate limiting of bypass-secret attempts (`$secretMaxAttempts`).
+- ✅ `$showEstimatedTime` on the bundled page and `$retryAfterFromEstimatedEnd`.
+
 ## Still planned
 
 These are deferred from the original Sprint 3 plan or surfaced after v3.
 
 | Feature | Status | Notes |
 | --- | --- | --- |
-| Trusted proxies / Cloudflare presets | planned | Built-in IP-range presets so IP bypass works out of the box behind a CDN. Today: configure `Config\App::$proxyIPs` manually. |
 | Multi-tenant isolation | planned | Per-tenant cache key resolved via a closure or service. Today: override `$cacheKey` dynamically in `Config\Maintenance::__construct()`. |
-| First-party `DatabaseStorage` driver | planned | The `StorageInterface` is already in place; just need the implementation. |
-| i18n maintenance message | planned | `lang:Maintenance.scheduled` resolved at render time. |
 | Status dashboard endpoint | planned | Admin-only HTML page summarising state without needing CLI access. |
-| Rate-limiting on bypass-secret attempts | planned | Mitigate brute-force on `?maintenance_secret=…`. |
 | Email / built-in webhook notifications | planned | The events bus is already there ([webhook-notifications example](examples/webhook-notifications.md)); a config-driven shortcut would save a few lines. |
 
 ## Influencing this list

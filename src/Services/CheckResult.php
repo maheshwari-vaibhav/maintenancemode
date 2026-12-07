@@ -54,6 +54,11 @@ final class CheckResult
         return new self(true, 'bypass_route');
     }
 
+    public static function redirectTarget(): self
+    {
+        return new self(true, 'redirect_target');
+    }
+
     public static function denied(): self
     {
         return new self(false, 'access_denied');
