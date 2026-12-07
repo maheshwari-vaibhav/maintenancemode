@@ -308,7 +308,11 @@ class Status extends BaseCommand
 
     private function storageLabel(MaintenanceConfig $config): string
     {
-        return StorageFactory::driverName($config) === 'cache' ? 'Cache' : 'File System';
+        return match (StorageFactory::driverName($config)) {
+            'cache'    => 'Cache',
+            'database' => 'Database',
+            default    => 'File System',
+        };
     }
 
     /**

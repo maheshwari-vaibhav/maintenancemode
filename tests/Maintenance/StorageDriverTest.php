@@ -7,6 +7,7 @@ use CodeIgniter\Config\Services;
 use Daycry\Maintenance\Config\Maintenance;
 use Daycry\Maintenance\DTO\MaintenanceData;
 use Daycry\Maintenance\Libraries\MaintenanceStorage;
+use Daycry\Maintenance\Storage\DatabaseStorage;
 use Daycry\Maintenance\Storage\FileStorage;
 use Daycry\Maintenance\Storage\StorageFactory;
 use Tests\Support\TestCase;
@@ -92,5 +93,13 @@ final class StorageDriverTest extends TestCase
         $this->assertFalse($storage->migrateToCache());
         $this->assertTrue($storage->migrateToCache(true));
         $this->assertFalse((new FileStorage($config))->isActive());
+    }
+
+    public function testFactoryBuildsDatabaseDriver(): void
+    {
+        $storage = StorageFactory::make($this->makeConfig(['driver' => 'database']));
+
+        $this->assertInstanceOf(DatabaseStorage::class, $storage);
+        $this->assertSame('database', StorageFactory::driverName($this->makeConfig(['driver' => 'database'])));
     }
 }

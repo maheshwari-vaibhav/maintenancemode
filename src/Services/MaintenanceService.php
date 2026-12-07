@@ -2,13 +2,16 @@
 
 namespace Daycry\Maintenance\Services;
 
+use CodeIgniter\Cache\CacheInterface;
 use CodeIgniter\Events\Events;
 use CodeIgniter\HTTP\IncomingRequest;
 use Daycry\Maintenance\Config\Maintenance as MaintenanceConfig;
 use Daycry\Maintenance\DTO\MaintenanceData;
 use Daycry\Maintenance\Libraries\IpChecker;
+use Daycry\Maintenance\Libraries\TrustedProxies;
 use Daycry\Maintenance\Storage\StorageFactory;
 use Daycry\Maintenance\Storage\StorageInterface;
+use Config\Services;
 use Throwable;
 
 /**
@@ -21,14 +24,17 @@ class MaintenanceService
 {
     private readonly StorageInterface $storage;
     private readonly IpChecker $ipChecker;
+    private ?CacheInterface $cache;
 
     public function __construct(
         private readonly MaintenanceConfig $config,
         ?StorageInterface $storage = null,
         ?IpChecker $ipChecker = null,
+        ?CacheInterface $cache = null,
     ) {
         $this->storage   = $storage ?? StorageFactory::make($config);
         $this->ipChecker = $ipChecker ?? new IpChecker();
+        $this->cache     = $cache;
     }
 
     public function isActive(): bool
@@ -89,9 +95,21 @@ class MaintenanceService
 
         $clientIp = $this->resolveClientIp($request);
 
+        $providedSecret = $request->getGet('maintenance_secret');
+        $providedSecret = is_string($providedSecret) ? $providedSecret : '';
+        $secretAllowed  = true;
+
+        if ($providedSecret !== '' && $this->isSecretThrottled($clientIp)) {
+            // Too many wrong guesses from this IP: ignore secrets entirely
+            // (even a correct one) until the window expires.
+            $secretAllowed = false;
+            $this->log('warning', 'Maintenance secret attempts throttled for IP: ' . $clientIp);
+            Events::trigger('maintenance.secret_throttled', ['ip' => $clientIp]);
+        }
+
         // 1. Config-level secret bypass (?maintenance_secret=...)
-        if ($this->config->allowSecretBypass && $this->config->secretBypassKey !== '') {
-            $provided = (string) ($request->getGet('maintenance_secret') ?? '');
+        if ($secretAllowed && $this->config->allowSecretBypass && $this->config->secretBypassKey !== '') {
+            $provided = $providedSecret;
             if ($provided !== '' && hash_equals($this->config->secretBypassKey, $provided)) {
                 $this->log('info', 'Maintenance bypassed via config secret from IP: ' . $clientIp);
                 $this->dispatchBypass('config_secret', $clientIp);
@@ -101,14 +119,19 @@ class MaintenanceService
         }
 
         // 2. Window-level secret stored in the maintenance data
-        if ($data->secret_bypass && $data->secret_key !== '') {
-            $provided = (string) ($request->getGet('maintenance_secret') ?? '');
+        if ($secretAllowed && $data->secret_bypass && $data->secret_key !== '') {
+            $provided = $providedSecret;
             if ($provided !== '' && hash_equals($data->secret_key, $provided)) {
                 $this->log('info', 'Maintenance bypassed via data secret from IP: ' . $clientIp);
                 $this->dispatchBypass('data_secret', $clientIp);
 
                 return CheckResult::bypassed('data_secret', $this->buildAutoCookie($data));
             }
+        }
+
+        // A secret was supplied but matched nothing: count it as a failed guess.
+        if ($secretAllowed && $providedSecret !== '') {
+            $this->recordFailedSecret($clientIp);
         }
 
         // 3. Allow-listed IP / CIDR
@@ -140,9 +163,49 @@ class MaintenanceService
         return CheckResult::denied();
     }
 
-    public function getRetryAfterSeconds(): int
+    /**
+     * Retry-After value in seconds. With $retryAfterFromEstimatedEnd enabled
+     * and a future estimated end on the window, returns the time remaining
+     * until that end; otherwise the fixed $retryAfterSeconds.
+     */
+    public function getRetryAfterSeconds(?MaintenanceData $data = null): int
     {
+        if ($this->config->retryAfterFromEstimatedEnd) {
+            $data ??= $this->getData();
+            if ($data !== null && $data->estimated_end !== null) {
+                $remaining = $data->estimated_end - time();
+                if ($remaining > 0) {
+                    return $remaining;
+                }
+            }
+        }
+
         return $this->config->retryAfterSeconds;
+    }
+
+    /**
+     * The message to show visitors: the window's message, else the configured
+     * default. A value of the form `lang:File.key` is translated with lang()
+     * at render time, so one stored window can be shown in each visitor's
+     * locale.
+     */
+    public function resolveMessage(?MaintenanceData $data = null): string
+    {
+        $message = $data === null ? '' : $data->message;
+        if ($message === '') {
+            $message = $this->config->defaultMessage;
+        }
+
+        if (str_starts_with($message, 'lang:')) {
+            $key = trim(substr($message, 5));
+            if ($key !== '') {
+                $translated = lang($key);
+
+                return is_string($translated) ? $translated : $key;
+            }
+        }
+
+        return $message;
     }
 
     public function getDefaultMessage(): string
@@ -321,8 +384,86 @@ class MaintenanceService
     private function resolveClientIp(IncomingRequest $request): string
     {
         $ip = $request->getIPAddress();
+        $ip = $ip !== '' ? $ip : '0.0.0.0';
 
-        return $ip !== '' ? $ip : '0.0.0.0';
+        if ($this->config->trustedProxyPresets === []) {
+            return $ip;
+        }
+
+        // Only trust the CDN header when the TCP peer really is the CDN.
+        $remote = $request->getServer('REMOTE_ADDR');
+        $remote = is_string($remote) && $remote !== '' ? $remote : $ip;
+
+        foreach ($this->config->trustedProxyPresets as $name) {
+            $preset = TrustedProxies::get((string) $name);
+            if ($preset === null || ! $this->ipChecker->checkIp($remote, $preset['ranges'])) {
+                continue;
+            }
+
+            $forwarded = trim($request->getHeaderLine($preset['header']));
+            if ($forwarded !== '' && filter_var($forwarded, FILTER_VALIDATE_IP)) {
+                return $forwarded;
+            }
+        }
+
+        return $ip;
+    }
+
+    private function isSecretThrottled(string $ip): bool
+    {
+        if ($this->config->secretMaxAttempts <= 0) {
+            return false;
+        }
+
+        $state = $this->attemptState($ip);
+
+        return $state !== null && $state['count'] >= $this->config->secretMaxAttempts;
+    }
+
+    private function recordFailedSecret(string $ip): void
+    {
+        if ($this->config->secretMaxAttempts <= 0) {
+            return;
+        }
+
+        $now   = time();
+        $state = $this->attemptState($ip) ?? ['count' => 0, 'reset' => $now + max(1, $this->config->secretAttemptWindow)];
+        $state['count']++;
+
+        try {
+            $this->cache()->save($this->attemptKey($ip), $state, max(1, $state['reset'] - $now));
+        } catch (Throwable $e) {
+            $this->log('error', 'Failed to record maintenance secret attempt: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * @return array{count: int, reset: int}|null
+     */
+    private function attemptState(string $ip): ?array
+    {
+        try {
+            $state = $this->cache()->get($this->attemptKey($ip));
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (! is_array($state) || ! isset($state['count'], $state['reset']) || (int) $state['reset'] <= time()) {
+            return null;
+        }
+
+        return ['count' => (int) $state['count'], 'reset' => (int) $state['reset']];
+    }
+
+    private function attemptKey(string $ip): string
+    {
+        // Cache keys may not contain ':' etc., so hash the IP.
+        return 'maintenance_secret_attempts_' . hash('sha256', $ip);
+    }
+
+    private function cache(): CacheInterface
+    {
+        return $this->cache ??= Services::cache();
     }
 
     private function dispatchBypass(string $method, string $ip): void

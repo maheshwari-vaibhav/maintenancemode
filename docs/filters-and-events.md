@@ -63,6 +63,7 @@ Events::on('maintenance.access_denied', function (array $payload) {
 | `maintenance.deactivated` | `mm:up` (after a successful remove) | none |
 | `maintenance.bypassed` | `MaintenanceService::check()` on a successful bypass | `['method' => string, 'ip' => string]` |
 | `maintenance.access_denied` | `MaintenanceService::check()` when no bypass matched | `['ip' => string, 'data' => MaintenanceData]` |
+| `maintenance.secret_throttled` | `MaintenanceService::check()` when an IP exceeded `$secretMaxAttempts` wrong secrets | `['ip' => string]` |
 
 ### Recipes
 
